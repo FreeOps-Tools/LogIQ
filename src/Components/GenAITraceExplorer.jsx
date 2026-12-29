@@ -1,4 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  FiAlertCircle,
+  FiArrowDownRight,
+  FiArrowUpRight,
+  FiCheck,
+  FiChevronRight,
+  FiClock,
+  FiCopy,
+  FiCpu,
+  FiFilter,
+  FiRefreshCw,
+  FiSearch,
+  FiZap,
+} from "react-icons/fi";
 
 const API_BASE_URL = (import.meta.env.VITE_TRACE_API_URL || "http://localhost:5000").replace(/\/$/, "");
 
@@ -61,18 +75,222 @@ function createExampleTrace() {
   };
 }
 
+async function readResponse(response) {
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error(`LogIQ API returned an unreadable response (${response.status}).`);
+  }
+  if (!response.ok) throw new Error(body.error || `LogIQ API returned ${response.status}.`);
+  return body;
+}
+
 function formatDuration(milliseconds) {
   if (!Number.isFinite(milliseconds)) return "—";
-  return milliseconds >= 1000 ? `${(milliseconds / 1000).toFixed(2)} s` : `${milliseconds.toFixed(0)} ms`;
+  if (milliseconds >= 1000) return `${(milliseconds / 1000).toFixed(2)} s`;
+  return `${milliseconds.toFixed(0)} ms`;
 }
 
-function formatTimestamp(value) {
+function formatTimestamp(value, options = {}) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Unknown time" : date.toLocaleString();
+  if (Number.isNaN(date.getTime())) return "Unknown time";
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    ...options,
+  }).format(date);
 }
 
-function attributeLabel(key) {
+function getSpanStart(span) {
+  return Number(BigInt(span.startTimeUnixNano) / 1000000n);
+}
+
+function getSpanDuration(span) {
+  return Number(BigInt(span.endTimeUnixNano) - BigInt(span.startTimeUnixNano)) / 1e6;
+}
+
+function getSpanPosition(span, trace) {
+  const starts = trace.spans.map((item) => BigInt(item.startTimeUnixNano));
+  const ends = trace.spans.map((item) => BigInt(item.endTimeUnixNano));
+  const traceStart = starts.reduce((min, value) => value < min ? value : min);
+  const traceEnd = ends.reduce((max, value) => value > max ? value : max);
+  const total = traceEnd - traceStart;
+  if (total <= 0n) return { left: 0, width: 100 };
+
+  const left = Number((BigInt(span.startTimeUnixNano) - traceStart) * 10000n / total) / 100;
+  const width = Number(
+    (BigInt(span.endTimeUnixNano) - BigInt(span.startTimeUnixNano)) * 10000n / total,
+  ) / 100;
+  return { left, width: Math.max(Math.min(width, 100 - left), 1.5) };
+}
+
+function getSpanModel(span) {
+  return span.attributes["gen_ai.response.model"] || span.attributes["gen_ai.request.model"];
+}
+
+function getSpanProvider(span) {
+  return span.attributes["gen_ai.provider.name"] || span.attributes["gen_ai.system"];
+}
+
+function isGenAiSpan(span) {
+  return Boolean(
+    span.attributes["gen_ai.operation.name"] ||
+    span.attributes["gen_ai.provider.name"] ||
+    span.attributes["gen_ai.system"],
+  );
+}
+
+function prettifyAttribute(key) {
   return key.replaceAll(".", " ");
+}
+
+function TraceRow({ trace, selected, onSelect }) {
+  return (
+    <button
+      className={`trace-row ${selected ? "is-selected" : ""}`}
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+    >
+      <span className={`trace-row__status ${trace.hasError ? "is-error" : "is-success"}`}>
+        {trace.hasError ? <FiAlertCircle aria-hidden="true" /> : <FiCheck aria-hidden="true" />}
+      </span>
+      <span className="trace-row__content">
+        <span className="trace-row__title">{trace.name}</span>
+        <span className="trace-row__meta">{trace.serviceName} <span aria-hidden="true">·</span> {formatTimestamp(trace.startedAt)}</span>
+      </span>
+      <span className="trace-row__duration">{formatDuration(trace.durationMs)}</span>
+      <FiChevronRight className="trace-row__chevron" aria-hidden="true" />
+    </button>
+  );
+}
+
+function TraceDetails({ trace }) {
+  const [copyState, setCopyState] = useState("idle");
+
+  useEffect(() => {
+    setCopyState("idle");
+  }, [trace.traceId]);
+
+  const copyTraceId = async () => {
+    try {
+      await navigator.clipboard.writeText(trace.traceId);
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
+    window.setTimeout(() => setCopyState("idle"), 1600);
+  };
+
+  return (
+    <>
+      <header className="trace-detail__header">
+        <div className="trace-detail__title-group">
+          <div className="trace-detail__kicker">
+            <span className="trace-detail__service">{trace.serviceName}</span>
+            <span className={`trace-state ${trace.hasError ? "is-error" : "is-success"}`}>
+              {trace.hasError ? "Error" : "Success"}
+            </span>
+          </div>
+          <h2>{trace.name}</h2>
+          <p>Started {formatTimestamp(trace.startedAt, { year: "numeric" })}</p>
+        </div>
+        <button className="icon-button trace-copy" type="button" onClick={copyTraceId} aria-label="Copy trace ID">
+          {copyState === "copied" ? <FiCheck aria-hidden="true" /> : <FiCopy aria-hidden="true" />}
+          <span>{copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy failed" : "Copy ID"}</span>
+        </button>
+      </header>
+
+      <div className="trace-detail__metrics">
+        <div className="detail-metric detail-metric--primary">
+          <FiClock aria-hidden="true" />
+          <span>Duration</span>
+          <strong>{formatDuration(trace.durationMs)}</strong>
+        </div>
+        <div className="detail-metric">
+          <FiZap aria-hidden="true" />
+          <span>AI calls</span>
+          <strong>{trace.genAiCallCount}</strong>
+        </div>
+        <div className="detail-metric">
+          <FiArrowUpRight aria-hidden="true" />
+          <span>Input tokens</span>
+          <strong>{trace.inputTokens.toLocaleString()}</strong>
+        </div>
+        <div className="detail-metric">
+          <FiArrowDownRight aria-hidden="true" />
+          <span>Output tokens</span>
+          <strong>{trace.outputTokens.toLocaleString()}</strong>
+        </div>
+      </div>
+
+      <section className="span-section" aria-labelledby="span-section-title">
+        <div className="span-section__heading">
+          <div>
+            <p className="eyebrow">Request breakdown</p>
+            <h3 id="span-section-title">Span timeline</h3>
+          </div>
+          <span>{trace.spanCount} spans</span>
+        </div>
+
+        <ol className="span-timeline">
+          {trace.spans.map((span) => {
+            const position = getSpanPosition(span, trace);
+            const model = getSpanModel(span);
+            const provider = getSpanProvider(span);
+            const genAi = isGenAiSpan(span);
+            return (
+              <li className="span-timeline__item" key={`${span.traceId}-${span.spanId}`}>
+                <span className={`span-timeline__marker ${span.statusCode === 2 ? "is-error" : genAi ? "is-ai" : ""}`}>
+                  {genAi ? <FiCpu aria-hidden="true" /> : <FiChevronRight aria-hidden="true" />}
+                </span>
+                <div className="span-timeline__body">
+                  <div className="span-timeline__row">
+                    <div className="span-timeline__name">
+                      <strong>{span.name}</strong>
+                      {model && <span className="metadata-chip">{model}</span>}
+                      {provider && <span className="metadata-chip metadata-chip--muted">{provider}</span>}
+                    </div>
+                    <span className="span-timeline__duration">{formatDuration(getSpanDuration(span))}</span>
+                  </div>
+                  <div className="span-timeline__track" aria-label={`${span.name} timing`}>
+                    <span
+                      className={`span-timeline__bar ${span.statusCode === 2 ? "is-error" : genAi ? "is-ai" : ""}`}
+                      style={{ left: `${position.left}%`, width: `${position.width}%` }}
+                    />
+                  </div>
+                  <div className="span-timeline__meta">
+                    <span>{span.serviceName}</span>
+                    <span>{formatTimestamp(new Date(getSpanStart(span)).toISOString(), { second: "2-digit" })}</span>
+                  </div>
+                  {Object.keys(span.attributes).length > 0 && (
+                    <details className="span-attributes">
+                      <summary>Attributes <span>{Object.keys(span.attributes).length}</span></summary>
+                      <dl>
+                        {Object.entries(span.attributes).map(([key, value]) => (
+                          <div key={key}>
+                            <dt>{prettifyAttribute(key)}</dt>
+                            <dd>{String(value)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      <footer className="trace-detail__footer">
+        <span>Trace ID</span>
+        <code>{trace.traceId}</code>
+      </footer>
+    </>
+  );
 }
 
 export default function GenAITraceExplorer() {
@@ -80,20 +298,31 @@ export default function GenAITraceExplorer() {
   const [selectedTraceId, setSelectedTraceId] = useState(null);
   const [selectedTrace, setSelectedTrace] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [sendingExample, setSendingExample] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [error, setError] = useState("");
 
   const refreshTraces = useCallback(async () => {
+    setRefreshing(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/traces`);
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || `Trace API returned ${response.status}`);
-      setTraces(body.traces);
+      const body = await readResponse(await fetch(`${API_BASE_URL}/api/traces`));
+      if (!Array.isArray(body.traces)) throw new Error("LogIQ API response is missing the traces list.");
+      const nextTraces = body.traces;
+      setTraces(nextTraces);
+      setSelectedTraceId((current) =>
+        nextTraces.some((trace) => trace.traceId === current)
+          ? current
+          : nextTraces[0]?.traceId || null,
+      );
       setError("");
     } catch (requestError) {
       setError(requestError.message || "Unable to load traces.");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -108,18 +337,20 @@ export default function GenAITraceExplorer() {
     }
 
     const controller = new AbortController();
+    setDetailLoading(true);
+    setSelectedTrace(null);
     const loadTrace = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/traces/${selectedTraceId}`, {
+        const body = await readResponse(await fetch(`${API_BASE_URL}/api/traces/${selectedTraceId}`, {
           signal: controller.signal,
-        });
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error || `Trace API returned ${response.status}`);
+        }));
         setSelectedTrace(body);
       } catch (requestError) {
         if (requestError.name !== "AbortError") {
           setError(requestError.message || "Unable to load this trace.");
         }
+      } finally {
+        if (!controller.signal.aborted) setDetailLoading(false);
       }
     };
 
@@ -127,19 +358,39 @@ export default function GenAITraceExplorer() {
     return () => controller.abort();
   }, [selectedTraceId]);
 
-  const errorCount = useMemo(() => traces.filter((trace) => trace.hasError).length, [traces]);
+  const filteredTraces = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return traces.filter((trace) => {
+      if (statusFilter === "errors" && !trace.hasError) return false;
+      if (statusFilter === "success" && trace.hasError) return false;
+      if (!query) return true;
+      return [
+        trace.name,
+        trace.serviceName,
+        ...trace.models,
+        ...trace.providers,
+      ].some((value) => String(value).toLowerCase().includes(query));
+    });
+  }, [search, statusFilter, traces]);
+
+  const totals = useMemo(() => traces.reduce((result, trace) => ({
+    errors: result.errors + Number(trace.hasError),
+    calls: result.calls + trace.genAiCallCount,
+    tokens: result.tokens + trace.inputTokens + trace.outputTokens,
+  }), { errors: 0, calls: 0, tokens: 0 }), [traces]);
 
   const sendExample = async () => {
     setSendingExample(true);
+    const example = createExampleTrace();
+    const exampleTraceId = example.resourceSpans[0].scopeSpans[0].spans[0].traceId;
     try {
-      const response = await fetch(`${API_BASE_URL}/v1/traces`, {
+      await readResponse(await fetch(`${API_BASE_URL}/v1/traces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(createExampleTrace()),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || `Trace API returned ${response.status}`);
+        body: JSON.stringify(example),
+      }));
       await refreshTraces();
+      setSelectedTraceId(exampleTraceId);
     } catch (requestError) {
       setError(requestError.message || "Unable to send the example trace.");
     } finally {
@@ -147,141 +398,162 @@ export default function GenAITraceExplorer() {
     }
   };
 
+  const noTraces = !loading && traces.length === 0;
+
   return (
     <main className="trace-explorer">
-      <section className="trace-hero">
-        <div>
-          <p className="eyebrow">OpenTelemetry · GenAI</p>
-          <h2>Understand every AI request.</h2>
-          <p className="trace-hero__description">
-            Explore agent and model traces with latency, errors, and token usage.
-            LogIQ does not store prompts, completions, or span events.
-          </p>
+      <section className="trace-welcome">
+        <div className="trace-welcome__copy">
+          <div className="trace-welcome__eyebrow"><span className="eyebrow-dot" /> OPEN TELEMETRY · GENAI</div>
+          <h1>See what your AI is doing.</h1>
+          <p>Follow every request from your agent to the model. Find slow calls, errors, and token usage without collecting prompt content.</p>
         </div>
-        <button className="button trace-refresh" type="button" onClick={() => void refreshTraces()} disabled={loading}>
-          {loading ? "Loading…" : "Refresh"}
-        </button>
+        <div className="trace-welcome__actions">
+          <button className="button button--secondary" type="button" onClick={() => void refreshTraces()} disabled={refreshing}>
+            <FiRefreshCw className={refreshing ? "is-spinning" : ""} aria-hidden="true" />
+            {refreshing ? "Refreshing" : "Refresh"}
+          </button>
+          <button className="button button--primary" type="button" onClick={sendExample} disabled={sendingExample}>
+            <FiZap aria-hidden="true" />
+            {sendingExample ? "Sending demo…" : "Try a demo trace"}
+          </button>
+        </div>
       </section>
 
-      <section className="trace-overview" aria-label="Trace overview">
-        <article className="trace-stat">
-          <span>Traces in memory</span>
-          <strong>{traces.length}</strong>
+      <section className="trace-overview" aria-label="Recent trace metrics">
+        <article className="overview-card">
+          <span className="overview-card__icon overview-card__icon--blue"><FiCpu aria-hidden="true" /></span>
+          <div><span className="overview-card__label">Traces</span><strong>{loading ? "—" : traces.length}</strong></div>
+          <small>in current API buffer</small>
         </article>
-        <article className="trace-stat">
-          <span>Errored traces</span>
-          <strong className={errorCount ? "trace-stat__error" : ""}>{errorCount}</strong>
+        <article className="overview-card">
+          <span className="overview-card__icon overview-card__icon--red"><FiAlertCircle aria-hidden="true" /></span>
+          <div><span className="overview-card__label">Errors</span><strong>{loading ? "—" : totals.errors}</strong></div>
+          <small>of recent traces</small>
         </article>
-        <article className="trace-stat">
-          <span>GenAI calls</span>
-          <strong>{traces.reduce((sum, trace) => sum + trace.genAiCallCount, 0)}</strong>
+        <article className="overview-card">
+          <span className="overview-card__icon overview-card__icon--violet"><FiZap aria-hidden="true" /></span>
+          <div><span className="overview-card__label">Model calls</span><strong>{loading ? "—" : totals.calls.toLocaleString()}</strong></div>
+          <small>GenAI spans observed</small>
         </article>
-        <article className="trace-stat">
-          <span>Tokens observed</span>
-          <strong>
-            {traces.reduce((sum, trace) => sum + trace.inputTokens + trace.outputTokens, 0).toLocaleString()}
-          </strong>
+        <article className="overview-card">
+          <span className="overview-card__icon overview-card__icon--green"><FiArrowUpRight aria-hidden="true" /></span>
+          <div><span className="overview-card__label">Tokens</span><strong>{loading ? "—" : totals.tokens.toLocaleString()}</strong></div>
+          <small>input + output observed</small>
         </article>
       </section>
 
-      {error && <p className="trace-error" role="alert">{error}</p>}
+      {error && traces.length > 0 && (
+        <div className="trace-alert" role="alert">
+          <FiAlertCircle aria-hidden="true" />
+          <span>{error}</span>
+          <button type="button" onClick={() => void refreshTraces()}>Retry</button>
+        </div>
+      )}
 
       <section className="trace-workspace">
         <div className="trace-list-panel">
-          <div className="trace-panel-heading">
+          <header className="trace-list-panel__header">
             <div>
-              <p className="eyebrow">Recent activity</p>
-              <h3>Traces</h3>
+              <p className="eyebrow">Activity</p>
+              <h2>Recent traces <span>{filteredTraces.length}</span></h2>
             </div>
-            <span>{traces.length} shown</span>
+            <span className="live-indicator"><i /> Local buffer</span>
+          </header>
+
+          <div className="trace-filters">
+            <label className="trace-search">
+              <FiSearch aria-hidden="true" />
+              <input
+                type="search"
+                placeholder="Search service, model…"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                aria-label="Search traces by service, model, or operation"
+              />
+              {search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search">×</button>}
+            </label>
+            <label className="trace-status-filter">
+              <FiFilter aria-hidden="true" />
+              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter traces by status">
+                <option value="all">All status</option>
+                <option value="errors">Errors</option>
+                <option value="success">Success</option>
+              </select>
+            </label>
           </div>
 
           {loading && traces.length === 0 ? (
-            <p className="trace-empty">Connecting to the LogIQ API…</p>
-          ) : traces.length === 0 ? (
-            <div className="trace-empty">
-              <h4>No traces received yet</h4>
-              <p>Send OTLP/HTTP JSON to <code>{API_BASE_URL}/v1/traces</code> to see your first trace.</p>
-              <button className="button" type="button" onClick={sendExample} disabled={sendingExample}>
-                {sendingExample ? "Sending…" : "Send an example trace"}
-              </button>
+            <div className="trace-skeleton-list" aria-label="Loading traces">
+              {Array.from({ length: 5 }, (_, index) => <div className="trace-skeleton" key={index} />)}
+            </div>
+          ) : noTraces ? (
+            <div className="trace-empty-state" role={error ? "alert" : undefined}>
+              <span className="trace-empty-state__icon">{error ? <FiAlertCircle aria-hidden="true" /> : <FiZap aria-hidden="true" />}</span>
+              <h3>{error ? "Can’t reach the LogIQ API" : "Your traces will show up here"}</h3>
+              <p>
+                {error
+                  ? `Check that the API is running at ${API_BASE_URL}, then try again.`
+                  : "Send OTLP/HTTP JSON to the local endpoint, or try a sample trace to explore the interface."}
+              </p>
+              {error ? (
+                <button className="button button--secondary" type="button" onClick={() => void refreshTraces()} disabled={refreshing}>
+                  <FiRefreshCw aria-hidden="true" /> Retry connection
+                </button>
+              ) : (
+                <>
+                  <code>{API_BASE_URL}/v1/traces</code>
+                  <button className="button button--primary" type="button" onClick={sendExample} disabled={sendingExample}>
+                    <FiZap aria-hidden="true" /> {sendingExample ? "Sending demo…" : "Send demo trace"}
+                  </button>
+                </>
+              )}
+            </div>
+          ) : filteredTraces.length === 0 ? (
+            <div className="trace-no-results">
+              <FiSearch aria-hidden="true" />
+              <h3>No matching traces</h3>
+              <p>Try a different query or clear the status filter.</p>
+              <button type="button" onClick={() => { setSearch(""); setStatusFilter("all"); }}>Clear filters</button>
             </div>
           ) : (
             <ul className="trace-list">
-              {traces.map((trace) => (
+              {filteredTraces.map((trace) => (
                 <li key={trace.traceId}>
-                  <button
-                    className={`trace-list-item ${selectedTraceId === trace.traceId ? "selected" : ""}`}
-                    type="button"
-                    onClick={() => setSelectedTraceId(trace.traceId)}
-                  >
-                    <span className={`trace-state ${trace.hasError ? "failed" : "ok"}`}>
-                      {trace.hasError ? "Error" : "OK"}
-                    </span>
-                    <span className="trace-list-item__main">
-                      <strong>{trace.name}</strong>
-                      <span>{trace.serviceName} · {formatTimestamp(trace.startedAt)}</span>
-                    </span>
-                    <span className="trace-list-item__duration">{formatDuration(trace.durationMs)}</span>
-                  </button>
+                  <TraceRow
+                    trace={trace}
+                    selected={selectedTraceId === trace.traceId}
+                    onSelect={() => setSelectedTraceId(trace.traceId)}
+                  />
                 </li>
               ))}
             </ul>
           )}
+          <footer className="trace-list-panel__footer">
+            <span>Showing {filteredTraces.length} of {traces.length} traces</span>
+            <span>Updates when you refresh</span>
+          </footer>
         </div>
 
-        <div className="trace-detail-panel">
-          {!selectedTrace ? (
-            <div className="trace-empty trace-detail-empty">
-              <h3>Select a trace</h3>
-              <p>Trace details include the span timeline and only allowlisted, non-content attributes.</p>
-            </div>
+        <section className="trace-detail-panel" aria-label="Selected trace details">
+          {detailLoading ? (
+            <div className="trace-detail-loading"><div className="detail-skeleton" /><div className="detail-skeleton" /><div className="detail-skeleton" /></div>
+          ) : selectedTrace ? (
+            <TraceDetails trace={selectedTrace} key={selectedTrace.traceId} />
           ) : (
-            <>
-              <div className="trace-panel-heading">
-                <div>
-                  <p className="eyebrow">{selectedTrace.serviceName}</p>
-                  <h3>{selectedTrace.name}</h3>
-                </div>
-                <span className={`trace-state ${selectedTrace.hasError ? "failed" : "ok"}`}>
-                  {selectedTrace.hasError ? "Error" : "OK"}
-                </span>
-              </div>
-              <div className="trace-detail-summary">
-                <span>{formatDuration(selectedTrace.durationMs)}</span>
-                <span>{selectedTrace.spanCount} spans</span>
-                <span>{selectedTrace.inputTokens + selectedTrace.outputTokens} tokens</span>
-                {selectedTrace.models.map((model) => <span key={model}>{model}</span>)}
-              </div>
-              <ol className="span-list">
-                {selectedTrace.spans.map((span) => (
-                  <li className="span-item" key={`${span.traceId}-${span.spanId}`}>
-                    <div className="span-item__top">
-                      <strong>{span.name}</strong>
-                      <span>{formatDuration((Number(BigInt(span.endTimeUnixNano) - BigInt(span.startTimeUnixNano)) / 1e6))}</span>
-                    </div>
-                    <div className="span-item__meta">{span.serviceName} · {formatTimestamp(new Date(Number(BigInt(span.startTimeUnixNano) / 1000000n)).toISOString())}</div>
-                    {Object.keys(span.attributes).length > 0 && (
-                      <dl className="span-attributes">
-                        {Object.entries(span.attributes).map(([key, value]) => (
-                          <div key={key}>
-                            <dt>{attributeLabel(key)}</dt>
-                            <dd>{String(value)}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    )}
-                  </li>
-                ))}
-              </ol>
-              <p className="trace-id">Trace ID <code>{selectedTrace.traceId}</code></p>
-            </>
+            <div className="trace-detail-empty">
+              <span className="trace-detail-empty__icon"><FiChevronRight aria-hidden="true" /></span>
+              <h2>{noTraces ? "Nothing to inspect yet" : "Select a trace"}</h2>
+              <p>{noTraces ? "Try the demo trace to see an agent request and model call." : "Choose a trace to inspect its timing, model calls, and safe attributes."}</p>
+            </div>
           )}
-        </div>
+        </section>
       </section>
+
       <p className="trace-storage-note">
-        Prototype: data is held in API memory (max 10,000 spans) and is cleared when the API restarts.
-        Put the API behind authentication before using it with private telemetry.
+        <FiAlertCircle aria-hidden="true" />
+        Prototype only: traces are held in API memory (max 10,000 spans) and cleared on restart.
+        Protect the API before sending private telemetry.
       </p>
     </main>
   );

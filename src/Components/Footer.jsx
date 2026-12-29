@@ -1,32 +1,15 @@
-import React from 'react';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faTwitter, faFacebook, faGithub } from '@fortawesome/free-brands-svg-icons'; // Import the appropriate icons
-
 function Footer() {
-  let date = new Date();
-  let year = date.getFullYear();
   return (
-    <footer className="footer">
-      <div className="footer-content">
-        <p>Copyright © {year} LogIQ</p>
-        <ul className="social-links">
-          <li>
-            <a href="#">
-              <FontAwesomeIcon icon={faTwitter} /> Twitter
-            </a>
-          </li>
-          <li>
-            <a href="#">
-              <FontAwesomeIcon icon={faFacebook} /> Facebook
-            </a>
-          </li>
-          <li>
-            <a href="https://github.com/FreeOps-Tools/LogIQ/">
-              <FontAwesomeIcon icon={faGithub} /> GitHub
-            </a>
-          </li>
-        </ul>
-      </div>
+    <footer className="app-footer">
+      <a className="app-footer__brand" href="/">
+        <img src="/logiq.svg" alt="" width={24} height={24} />
+        <span>LogIQ</span>
+      </a>
+      <p>Open-source GenAI observability, built on OpenTelemetry.</p>
+      <nav aria-label="Project repositories">
+        <a href="https://github.com/FreeOps-Tools/LogIQ" target="_blank" rel="noreferrer">Frontend</a>
+        <a href="https://github.com/FreeOps-Tools/api" target="_blank" rel="noreferrer">API</a>
+      </nav>
     </footer>
   );
 }
