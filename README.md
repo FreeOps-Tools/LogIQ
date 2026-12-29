@@ -2,20 +2,40 @@
 
 LogIQ is an early OpenTelemetry-based GenAI trace explorer. It accepts OTLP/HTTP JSON traces, groups spans into traces, and displays model/provider, latency, errors, and token attributes when they are present.
 
-## Run the frontend
+## Try the sample
 
 ```sh
 npm install
 npm run dev
 ```
 
-By default, the UI expects the API at `http://localhost:5000`. Set `VITE_TRACE_API_URL` to use another API base URL.
+Open the local URL printed by Vite and choose **Try a sample trace**. The sample is generated in your browser and does not require the API. It is illustrative data, not a received trace.
 
-## Run the API
+## Run with your own traces
 
-See the separate [API repository](https://github.com/FreeOps-Tools/api) for setup, ingestion format, endpoints, and current limitations. Send OTLP/HTTP JSON exports to `POST /v1/traces`.
+The frontend and API are separate repositories and need to run separately. From the frontend repository root, open one terminal and clone the [API repository](https://github.com/FreeOps-Tools/api) next to it:
 
-The current API stores up to 10,000 spans in memory only. It has no authentication or tenant isolation and is not safe to expose publicly. Do not send sensitive telemetry to this prototype.
+```sh
+git clone https://github.com/FreeOps-Tools/api.git ../api
+cd ../api
+npm install
+npm run dev
+```
+
+In a second terminal at the frontend repository root, run:
+
+```sh
+npm install
+npm run dev
+```
+
+The frontend defaults to `http://localhost:5000`. Send OTLP/HTTP JSON exports to `POST /v1/traces`; see the [API repository](https://github.com/FreeOps-Tools/api) for format and endpoint details.
+
+## Host the frontend
+
+The deployed UI cannot connect to `localhost` on your computer. Deploy the API separately to an HTTPS host, set `VITE_TRACE_API_URL` to the API's base URL in the frontend host's build environment, then rebuild and redeploy the frontend. For example, use the API origin as the variable value, not `/api/traces`.
+
+The current API is an early prototype: it stores up to 10,000 spans in process memory, has no authentication or tenant isolation, and is not safe to expose publicly. Do not send private telemetry or make it publicly accessible without adding appropriate security controls first.
 
 ## Project status
 

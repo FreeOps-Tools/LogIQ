@@ -23,55 +23,57 @@ function randomHex(length) {
     .slice(0, length);
 }
 
-function createExampleTrace() {
-  const traceId = randomHex(32);
+function createDemoTrace() {
+  const traceId = `demo-${randomHex(24)}`;
   const rootSpanId = randomHex(16);
   const modelSpanId = randomHex(16);
   const start = BigInt(Date.now()) * 1000000n;
-  const attribute = (key, value) => ({ key, value: { stringValue: value } });
-  const count = (key, value) => ({ key, value: { intValue: String(value) } });
+  const spans = [
+    {
+      traceId,
+      spanId: rootSpanId,
+      parentSpanId: null,
+      name: "agent run",
+      serviceName: "demo-agent",
+      startTimeUnixNano: start.toString(),
+      endTimeUnixNano: (start + 400000000n).toString(),
+      statusCode: 0,
+      attributes: {},
+    },
+    {
+      traceId,
+      spanId: modelSpanId,
+      parentSpanId: rootSpanId,
+      name: "chat gpt-4.1-mini",
+      serviceName: "demo-agent",
+      startTimeUnixNano: (start + 50000000n).toString(),
+      endTimeUnixNano: (start + 350000000n).toString(),
+      statusCode: 0,
+      attributes: {
+        "gen_ai.provider.name": "openai",
+        "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": "gpt-4.1-mini",
+        "gen_ai.usage.input_tokens": 256,
+        "gen_ai.usage.output_tokens": 73,
+      },
+    },
+  ];
 
   return {
-    resourceSpans: [{
-      resource: {
-        attributes: [
-          attribute("service.name", "demo-agent"),
-          attribute("deployment.environment.name", "local"),
-        ],
-      },
-      scopeSpans: [{
-        scope: { name: "logiq-demo", version: "1.0.0" },
-        spans: [
-          {
-            traceId,
-            spanId: rootSpanId,
-            name: "agent run",
-            kind: 1,
-            startTimeUnixNano: start.toString(),
-            endTimeUnixNano: (start + 400000000n).toString(),
-            status: { code: 0 },
-            attributes: [],
-          },
-          {
-            traceId,
-            spanId: modelSpanId,
-            parentSpanId: rootSpanId,
-            name: "chat gpt-4.1-mini",
-            kind: 3,
-            startTimeUnixNano: (start + 50000000n).toString(),
-            endTimeUnixNano: (start + 350000000n).toString(),
-            status: { code: 0 },
-            attributes: [
-              attribute("gen_ai.provider.name", "openai"),
-              attribute("gen_ai.operation.name", "chat"),
-              attribute("gen_ai.request.model", "gpt-4.1-mini"),
-              count("gen_ai.usage.input_tokens", 256),
-              count("gen_ai.usage.output_tokens", 73),
-            ],
-          },
-        ],
-      }],
-    }],
+    traceId,
+    name: "agent run",
+    serviceName: "demo-agent",
+    services: ["demo-agent"],
+    startedAt: new Date(Number(start / 1000000n)).toISOString(),
+    durationMs: 400,
+    spanCount: spans.length,
+    genAiCallCount: 1,
+    inputTokens: 256,
+    outputTokens: 73,
+    models: ["gpt-4.1-mini"],
+    providers: ["openai"],
+    hasError: false,
+    spans,
   };
 }
 
@@ -295,12 +297,12 @@ function TraceDetails({ trace }) {
 
 export default function GenAITraceExplorer() {
   const [traces, setTraces] = useState([]);
+  const [demoTrace, setDemoTrace] = useState(null);
   const [selectedTraceId, setSelectedTraceId] = useState(null);
   const [selectedTrace, setSelectedTrace] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [sendingExample, setSendingExample] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [error, setError] = useState("");
@@ -311,6 +313,7 @@ export default function GenAITraceExplorer() {
       const body = await readResponse(await fetch(`${API_BASE_URL}/api/traces`));
       if (!Array.isArray(body.traces)) throw new Error("LogIQ API response is missing the traces list.");
       const nextTraces = body.traces;
+      setDemoTrace(null);
       setTraces(nextTraces);
       setSelectedTraceId((current) =>
         nextTraces.some((trace) => trace.traceId === current)
@@ -336,6 +339,12 @@ export default function GenAITraceExplorer() {
       return undefined;
     }
 
+    if (demoTrace?.traceId === selectedTraceId) {
+      setSelectedTrace(demoTrace);
+      setDetailLoading(false);
+      return undefined;
+    }
+
     const controller = new AbortController();
     setDetailLoading(true);
     setSelectedTrace(null);
@@ -356,7 +365,7 @@ export default function GenAITraceExplorer() {
 
     void loadTrace();
     return () => controller.abort();
-  }, [selectedTraceId]);
+  }, [demoTrace, selectedTraceId]);
 
   const filteredTraces = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -379,26 +388,19 @@ export default function GenAITraceExplorer() {
     tokens: result.tokens + trace.inputTokens + trace.outputTokens,
   }), { errors: 0, calls: 0, tokens: 0 }), [traces]);
 
-  const sendExample = async () => {
-    setSendingExample(true);
-    const example = createExampleTrace();
-    const exampleTraceId = example.resourceSpans[0].scopeSpans[0].spans[0].traceId;
-    try {
-      await readResponse(await fetch(`${API_BASE_URL}/v1/traces`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(example),
-      }));
-      await refreshTraces();
-      setSelectedTraceId(exampleTraceId);
-    } catch (requestError) {
-      setError(requestError.message || "Unable to send the example trace.");
-    } finally {
-      setSendingExample(false);
-    }
+  const showDemoTrace = () => {
+    const sample = createDemoTrace();
+    setDemoTrace(sample);
+    setTraces([sample]);
+    setSelectedTrace(sample);
+    setSelectedTraceId(sample.traceId);
+    setError("");
+    setSearch("");
+    setStatusFilter("all");
   };
 
   const noTraces = !loading && traces.length === 0;
+  const showingDemo = Boolean(demoTrace && traces.some((trace) => trace.traceId === demoTrace.traceId));
 
   return (
     <main className="trace-explorer">
@@ -413,9 +415,9 @@ export default function GenAITraceExplorer() {
             <FiRefreshCw className={refreshing ? "is-spinning" : ""} aria-hidden="true" />
             {refreshing ? "Refreshing" : "Refresh"}
           </button>
-          <button className="button button--primary" type="button" onClick={sendExample} disabled={sendingExample}>
+          <button className="button button--primary" type="button" onClick={showDemoTrace}>
             <FiZap aria-hidden="true" />
-            {sendingExample ? "Sending demo…" : "Try a demo trace"}
+            Try a sample trace
           </button>
         </div>
       </section>
@@ -424,7 +426,7 @@ export default function GenAITraceExplorer() {
         <article className="overview-card">
           <span className="overview-card__icon overview-card__icon--blue"><FiCpu aria-hidden="true" /></span>
           <div><span className="overview-card__label">Traces</span><strong>{loading ? "—" : traces.length}</strong></div>
-          <small>in current API buffer</small>
+          <small>{showingDemo ? "illustrative sample" : "in current API buffer"}</small>
         </article>
         <article className="overview-card">
           <span className="overview-card__icon overview-card__icon--red"><FiAlertCircle aria-hidden="true" /></span>
@@ -458,7 +460,7 @@ export default function GenAITraceExplorer() {
               <p className="eyebrow">Activity</p>
               <h2>Recent traces <span>{filteredTraces.length}</span></h2>
             </div>
-            <span className="live-indicator"><i /> Local buffer</span>
+            <span className={`live-indicator ${showingDemo ? "is-demo" : ""}`}><i /> {showingDemo ? "Demo data" : "API buffer"}</span>
           </header>
 
           <div className="trace-filters">
@@ -493,21 +495,26 @@ export default function GenAITraceExplorer() {
               <h3>{error ? "Can’t reach the LogIQ API" : "Your traces will show up here"}</h3>
               <p>
                 {error
-                  ? `Check that the API is running at ${API_BASE_URL}, then try again.`
-                  : "Send OTLP/HTTP JSON to the local endpoint, or try a sample trace to explore the interface."}
+                  ? `The trace API at ${API_BASE_URL} is not responding. You can still explore the interface with a sample trace.`
+                  : "Connect an OpenTelemetry exporter to your API, or explore the interface with an illustrative sample."}
               </p>
-              {error ? (
+              <button className="button button--primary" type="button" onClick={showDemoTrace}>
+                <FiZap aria-hidden="true" /> Explore sample trace
+              </button>
+              {error && (
                 <button className="button button--secondary" type="button" onClick={() => void refreshTraces()} disabled={refreshing}>
-                  <FiRefreshCw aria-hidden="true" /> Retry connection
+                  <FiRefreshCw aria-hidden="true" /> Retry API connection
                 </button>
-              ) : (
-                <>
-                  <code>{API_BASE_URL}/v1/traces</code>
-                  <button className="button button--primary" type="button" onClick={sendExample} disabled={sendingExample}>
-                    <FiZap aria-hidden="true" /> {sendingExample ? "Sending demo…" : "Send demo trace"}
-                  </button>
-                </>
               )}
+              <details className="trace-connect-guide">
+                <summary>Connect your own API</summary>
+                <ol>
+                  <li>From the frontend folder, clone and start the API in a sibling folder: <code>git clone https://github.com/FreeOps-Tools/api.git ../api &amp;&amp; cd ../api &amp;&amp; npm install &amp;&amp; npm run dev</code>.</li>
+                  <li>In a second terminal at the frontend repository root, run <code>npm install &amp;&amp; npm run dev</code>.</li>
+                </ol>
+                <p>For a hosted UI, deploy the API separately, set <code>VITE_TRACE_API_URL</code> to its HTTPS base URL in the frontend build settings, then rebuild and redeploy.</p>
+                <p className="trace-connect-guide__warning">This prototype has no authentication or tenant isolation. Do not send private telemetry or expose it publicly.</p>
+              </details>
             </div>
           ) : filteredTraces.length === 0 ? (
             <div className="trace-no-results">
@@ -531,7 +538,7 @@ export default function GenAITraceExplorer() {
           )}
           <footer className="trace-list-panel__footer">
             <span>Showing {filteredTraces.length} of {traces.length} traces</span>
-            <span>Updates when you refresh</span>
+            <span>{showingDemo ? "Illustrative data · not sent to an API" : "Updates when you refresh"}</span>
           </footer>
         </div>
 
@@ -544,7 +551,7 @@ export default function GenAITraceExplorer() {
             <div className="trace-detail-empty">
               <span className="trace-detail-empty__icon"><FiChevronRight aria-hidden="true" /></span>
               <h2>{noTraces ? "Nothing to inspect yet" : "Select a trace"}</h2>
-              <p>{noTraces ? "Try the demo trace to see an agent request and model call." : "Choose a trace to inspect its timing, model calls, and safe attributes."}</p>
+              <p>{noTraces ? "Try the sample trace to see an agent request and model call." : "Choose a trace to inspect its timing, model calls, and safe attributes."}</p>
             </div>
           )}
         </section>
