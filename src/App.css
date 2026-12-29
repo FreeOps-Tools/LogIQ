@@ -2235,3 +2235,142 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+.app-footer {
+  display: grid;
+  grid-template-columns: auto minmax(160px, 1fr) auto;
+  align-items: center;
+  gap: 1.25rem;
+  min-height: 82px;
+}
+
+.app-footer__identity {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.app-footer__credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.app-footer__credit svg {
+  color: #d65b72;
+  fill: rgba(214, 91, 114, 0.15);
+}
+
+.app-footer__credit a {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.app-footer__tagline {
+  color: var(--muted);
+}
+
+.app-footer__right {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.app-footer__stats {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 2rem;
+}
+
+.app-footer__stats > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-decoration: none;
+}
+
+.app-footer__stats > a:hover {
+  color: var(--accent);
+}
+
+.app-footer__stats > a svg {
+  font-size: 0.8rem;
+}
+
+.app-footer__stats > a strong {
+  color: var(--text);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-footer__stats > span {
+  color: var(--muted);
+  font-size: 0.66rem;
+}
+
+.app-footer__right nav {
+  gap: 0.8rem;
+}
+
+@media (max-width: 1080px) {
+  .app-footer {
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem 1rem;
+  }
+
+  .app-footer__tagline {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .app-footer__right {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.6rem;
+  }
+}
+
+@media (max-width: 680px) {
+  .app-footer {
+    grid-template-columns: 1fr;
+    gap: 0.7rem;
+    align-items: start;
+    padding-block: 1rem;
+  }
+
+  .app-footer__identity {
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+  }
+
+  .app-footer__credit {
+    white-space: normal;
+  }
+
+  .app-footer__tagline,
+  .app-footer p {
+    grid-column: 1;
+    grid-row: auto;
+    order: 0;
+  }
+
+  .app-footer__right {
+    grid-column: 1;
+    grid-row: auto;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .app-footer nav {
+    margin-left: 0;
+  }
+}
