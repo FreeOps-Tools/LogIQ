@@ -21,6 +21,7 @@ function PreviewFrame({ url, index, delayMs }) {
   const [state, setState] = useState("queued");
   const [startedAt, setStartedAt] = useState(null);
   const [loadedAt, setLoadedAt] = useState(null);
+  const [frameKey, setFrameKey] = useState(0);
 
   useEffect(() => {
     if (!url) {
@@ -28,12 +29,29 @@ function PreviewFrame({ url, index, delayMs }) {
       setState("idle");
       setStartedAt(null);
       setLoadedAt(null);
+      setFrameKey(0);
       return;
     }
 
+    // Reset state when URL changes
+    setSource("");
     setState("queued");
+    setFrameKey(0);
+    setStartedAt(null);
+    setLoadedAt(null);
+
+    // Each frame loads at a different time (staggered)
     const timer = setTimeout(() => {
-      setSource(url);
+      // Generate unique URL for each frame to force different snapshots
+      // Use current time + frame index to ensure each frame captures a different moment
+      const captureTime = Date.now() + (index * 200); // 200ms difference between frames
+      const randomId = Math.floor(Math.random() * 1000000);
+      const separator = url.includes('?') ? '&' : '?';
+      // Multiple cache-busting parameters to ensure fresh fetch
+      const uniqueUrl = `${url}${separator}_capture=${captureTime}&_frame=${index}&_id=${randomId}&_v=${Date.now()}`;
+      
+      setSource(uniqueUrl);
+      setFrameKey(captureTime); // Force iframe remount with new key
       setStartedAt(performance.now());
       setState("loading");
     }, delayMs);
@@ -45,7 +63,7 @@ function PreviewFrame({ url, index, delayMs }) {
       setStartedAt(null);
       setLoadedAt(null);
     };
-  }, [url, delayMs]);
+  }, [url, delayMs, index]);
 
   const handleLoad = () => {
     setState("ready");
@@ -63,12 +81,12 @@ function PreviewFrame({ url, index, delayMs }) {
     <div className={`preview-frame ${state}`}>
       {source ? (
         <iframe
+          key={frameKey}
           src={source}
           title={`preview-${index}`}
           onLoad={handleLoad}
           onError={handleError}
           sandbox="allow-same-origin allow-scripts allow-forms"
-          loading="lazy"
           referrerPolicy="no-referrer"
         />
       ) : (

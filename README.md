@@ -1,29 +1,24 @@
 # ⏲ LogIQ [![Netlify Status](https://api.netlify.com/api/v1/badges/57ec33bf-514c-459d-a658-fc9a546aa6de/deploy-status)](https://app.netlify.com/sites/logiq/deploys)
 
-## What is LogIQ?🤔
+LogIQ is an early OpenTelemetry-based GenAI trace explorer. It accepts OTLP/HTTP JSON traces, groups spans into traces, and displays model/provider, latency, errors, and token attributes when they are present.
 
-**LogIQ** is an open-source web performance monitoring tool that provides a comprehensive analysis of website performance on both desktop and mobile devices. With LogIQ, website owners and developers can gain deep insights into their website's performance and take actions to improve the speed and user experience.
+## Run the frontend
 
-## 🧰 Contributing
+```sh
+npm install
+npm run dev
+```
 
-- Contributions make the open source community an amazing place to _learn_, _inspire_, and _create_.
-- Any contributions you make are **truly appreciated** - see this [CONTRIBUTING.md](CONTRIBUTING.md) file for details.
-- Let's continue contributing to keep the community _active_ and _growing_.
+By default, the UI expects the API at `http://localhost:5000`. Set `VITE_TRACE_API_URL` to use another API base URL.
 
-## 🤝 Contributors
+## Run the API
 
-<a href="https://github.com/FreeOps-Tools/LogIQ/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=FreeOps-Tools/LogIQ" />
-</a>
+See the separate [API repository](https://github.com/FreeOps-Tools/api) for setup, ingestion format, endpoints, and current limitations. Send OTLP/HTTP JSON exports to `POST /v1/traces`.
 
-## 📈 Analytics
+The current API stores up to 10,000 spans in memory only. It has no authentication or tenant isolation and is not safe to expose publicly. Do not send sensitive telemetry to this prototype.
 
-> [![Status](https://repobeats.axiom.co/api/embed/c941da3ab86064a4f482d148f005eb1427abe599.svg 'Analytics image')](https://github.com/FreeOps-Tools/LogIQ/pulse)
+## Project status
 
-## 🛡️ License
+This project is being repositioned from one-shot website checks to AI application observability. The legacy website check is still available in the API, but the frontend now focuses on GenAI traces. Durable storage, authentication, deployment comparisons, and evaluation workflows are not implemented yet.
 
-LogIQ is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Support
-
-Please this project need your support, don't forget to leave a star ⭐️.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance and [LICENSE](LICENSE) for license terms.

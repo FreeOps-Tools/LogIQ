@@ -1,12 +1,18 @@
-<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
-
-    <circle cx="100" cy="100" r="95" fill="#3A7BDB" />
-
-    <text x="50" y="100" font-family="Arial" font-size="60" font-weight="bold" fill="#FFFFFF">LIQ</text>
-
-    <path d="M20 150 L40 130 L60 140 L80 120 L100 140 L120 110 L140 130 L160 120 L180 135" stroke="#FFFFFF" stroke-width="3" fill="none"/>
-
-    <rect x="40" y="40" width="120" height="80" stroke="#FFFFFF" stroke-width="3" fill="none" rx="10" ry="10"/>
-
-    <circle cx="160" cy="70" r="5" fill="#FFFFFF" />
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="trace" x1="13" y1="23" x2="51" y2="44" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD27A"/>
+      <stop offset="1" stop-color="#F27A70"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="matrix(0 13 -13 0 32 23)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFB968" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#FFB968" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="#211D2A"/>
+  <circle cx="32" cy="23" r="13" fill="url(#glow)"/>
+  <path d="M14 43.5C22.5 43.5 22.8 23 32 23s9.5 20.5 18 20.5" stroke="url(#trace)" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="14" cy="43.5" r="5" fill="#211D2A" stroke="#FFD27A" stroke-width="3"/>
+  <circle cx="32" cy="23" r="5.5" fill="#211D2A" stroke="#FFB968" stroke-width="3"/>
+  <circle cx="50" cy="43.5" r="5" fill="#211D2A" stroke="#F27A70" stroke-width="3"/>
 </svg>
