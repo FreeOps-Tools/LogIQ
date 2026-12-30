@@ -305,6 +305,7 @@ export default function GenAITraceExplorer() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [showConnectionGuide, setShowConnectionGuide] = useState(false);
   const [error, setError] = useState("");
 
   const refreshTraces = useCallback(async () => {
@@ -399,6 +400,16 @@ export default function GenAITraceExplorer() {
     setStatusFilter("all");
   };
 
+  const returnToApiTraces = () => {
+    setDemoTrace(null);
+    setTraces([]);
+    setSelectedTrace(null);
+    setSelectedTraceId(null);
+    setError("");
+    setLoading(true);
+    void refreshTraces();
+  };
+
   const noTraces = !loading && traces.length === 0;
   const showingDemo = Boolean(demoTrace && traces.some((trace) => trace.traceId === demoTrace.traceId));
 
@@ -411,16 +422,45 @@ export default function GenAITraceExplorer() {
           <p>Follow every request from your agent to the model. Find slow calls, errors, and token usage without collecting prompt content.</p>
         </div>
         <div className="trace-welcome__actions">
-          <button className="button button--secondary" type="button" onClick={() => void refreshTraces()} disabled={refreshing}>
-            <FiRefreshCw className={refreshing ? "is-spinning" : ""} aria-hidden="true" />
-            {refreshing ? "Refreshing" : "Refresh"}
+          <button
+            className="button button--secondary"
+            type="button"
+            onClick={() => setShowConnectionGuide((visible) => !visible)}
+            aria-expanded={showConnectionGuide}
+            aria-controls="trace-connect-guide"
+          >
+            {showConnectionGuide ? "Hide API setup" : "Connect API"}
           </button>
-          <button className="button button--primary" type="button" onClick={showDemoTrace}>
-            <FiZap aria-hidden="true" />
-            Try a sample trace
+          <button
+            className="button button--primary"
+            type="button"
+            onClick={showingDemo ? returnToApiTraces : showDemoTrace}
+            disabled={showingDemo && refreshing}
+          >
+            {showingDemo ? (
+              <><FiRefreshCw className={refreshing ? "is-spinning" : ""} aria-hidden="true" />{refreshing ? "Loading API traces…" : "Back to API traces"}</>
+            ) : (
+              <><FiZap aria-hidden="true" />Try a sample trace</>
+            )}
           </button>
         </div>
       </section>
+
+      {showConnectionGuide && (
+        <section className="trace-connection-panel" id="trace-connect-guide" aria-labelledby="trace-connect-title">
+          <div>
+            <p className="eyebrow">Use your own telemetry</p>
+            <h2 id="trace-connect-title">Connect the LogIQ API</h2>
+            <p>Run the API and frontend in separate terminals. Send OTLP/HTTP JSON traces to the API to see your real data here.</p>
+          </div>
+          <ol>
+            <li>From the frontend folder, clone and start the API in a sibling folder: <code>git clone https://github.com/FreeOps-Tools/api.git ../api &amp;&amp; cd ../api &amp;&amp; npm install &amp;&amp; npm run dev</code>.</li>
+            <li>In a second terminal at the frontend repository root, run <code>npm install &amp;&amp; npm run dev</code>.</li>
+          </ol>
+          <p>For a hosted UI, deploy the API separately, set <code>VITE_TRACE_API_URL</code> to its HTTPS base URL in the frontend build settings, then rebuild and redeploy.</p>
+          <p className="trace-connect-guide__warning">This prototype has no authentication or tenant isolation. Do not send private telemetry or expose it publicly.</p>
+        </section>
+      )}
 
       <section className="trace-overview" aria-label="Recent trace metrics">
         <article className="overview-card">
@@ -460,7 +500,19 @@ export default function GenAITraceExplorer() {
               <p className="eyebrow">Activity</p>
               <h2>Recent traces <span>{filteredTraces.length}</span></h2>
             </div>
-            <span className={`live-indicator ${showingDemo ? "is-demo" : ""}`}><i /> {showingDemo ? "Demo data" : "API buffer"}</span>
+            <div className="trace-list-panel__actions">
+              <span className={`live-indicator ${showingDemo ? "is-demo" : ""}`}><i /> {showingDemo ? "Demo data" : "API buffer"}</span>
+              <button
+                className="trace-refresh-button"
+                type="button"
+                onClick={() => void refreshTraces()}
+                disabled={refreshing}
+                aria-label={refreshing ? "Refreshing traces" : "Refresh API traces"}
+                title="Refresh API traces"
+              >
+                <FiRefreshCw className={refreshing ? "is-spinning" : ""} aria-hidden="true" />
+              </button>
+            </div>
           </header>
 
           <div className="trace-filters">
@@ -495,26 +547,14 @@ export default function GenAITraceExplorer() {
               <h3>{error ? "Can’t reach the LogIQ API" : "Your traces will show up here"}</h3>
               <p>
                 {error
-                  ? `The trace API at ${API_BASE_URL} is not responding. You can still explore the interface with a sample trace.`
-                  : "Connect an OpenTelemetry exporter to your API, or explore the interface with an illustrative sample."}
+                  ? `The trace API at ${API_BASE_URL} is not responding. Open API setup above for connection instructions.`
+                  : "Connect an OpenTelemetry exporter to your API to see traces here."}
               </p>
-              <button className="button button--primary" type="button" onClick={showDemoTrace}>
-                <FiZap aria-hidden="true" /> Explore sample trace
-              </button>
               {error && (
                 <button className="button button--secondary" type="button" onClick={() => void refreshTraces()} disabled={refreshing}>
                   <FiRefreshCw aria-hidden="true" /> Retry API connection
                 </button>
               )}
-              <details className="trace-connect-guide">
-                <summary>Connect your own API</summary>
-                <ol>
-                  <li>From the frontend folder, clone and start the API in a sibling folder: <code>git clone https://github.com/FreeOps-Tools/api.git ../api &amp;&amp; cd ../api &amp;&amp; npm install &amp;&amp; npm run dev</code>.</li>
-                  <li>In a second terminal at the frontend repository root, run <code>npm install &amp;&amp; npm run dev</code>.</li>
-                </ol>
-                <p>For a hosted UI, deploy the API separately, set <code>VITE_TRACE_API_URL</code> to its HTTPS base URL in the frontend build settings, then rebuild and redeploy.</p>
-                <p className="trace-connect-guide__warning">This prototype has no authentication or tenant isolation. Do not send private telemetry or expose it publicly.</p>
-              </details>
             </div>
           ) : filteredTraces.length === 0 ? (
             <div className="trace-no-results">
@@ -551,7 +591,7 @@ export default function GenAITraceExplorer() {
             <div className="trace-detail-empty">
               <span className="trace-detail-empty__icon"><FiChevronRight aria-hidden="true" /></span>
               <h2>{noTraces ? "Nothing to inspect yet" : "Select a trace"}</h2>
-              <p>{noTraces ? "Try the sample trace to see an agent request and model call." : "Choose a trace to inspect its timing, model calls, and safe attributes."}</p>
+              <p>{noTraces ? "Try a sample trace above or connect the API to load your own." : "Choose a trace to inspect its timing, model calls, and safe attributes."}</p>
             </div>
           )}
         </section>

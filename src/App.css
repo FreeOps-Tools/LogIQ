@@ -1483,6 +1483,34 @@ body {
   font-weight: 500;
 }
 
+.trace-list-panel__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.trace-refresh-button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.trace-refresh-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.trace-refresh-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .live-indicator {
   display: inline-flex;
   align-items: center;
@@ -1708,41 +1736,49 @@ body {
   font-size: 0.72rem;
 }
 
-.trace-connect-guide {
-  width: min(100%, 390px);
-  margin-top: 0.35rem;
-  padding: 0.75rem 0.85rem;
+.trace-connection-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr);
+  gap: 0.8rem 2rem;
+  padding: 1.25rem 1.5rem;
   border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  background: var(--surface-soft);
+  border-radius: 0.85rem;
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: 0 4px 18px rgba(22, 27, 44, 0.025);
+}
+
+.App.dark .trace-connection-panel {
+  box-shadow: none;
+}
+
+.trace-connection-panel h2 {
+  margin: 0;
   color: var(--text);
-  text-align: left;
+  font-size: 1rem;
+  letter-spacing: -0.02em;
 }
 
-.trace-connect-guide summary {
-  color: var(--accent);
-  font-size: 0.76rem;
-  font-weight: 650;
-  cursor: pointer;
+.trace-connection-panel > div > p:last-child,
+.trace-connection-panel > p {
+  margin: 0.5rem 0 0;
+  font-size: 0.73rem;
+  line-height: 1.55;
 }
 
-.trace-connect-guide ol {
+.trace-connection-panel ol {
   display: grid;
   gap: 0.65rem;
-  margin: 0.75rem 0;
+  margin: 0;
   padding-left: 1.15rem;
-  font-size: 0.71rem;
+  color: var(--text);
+  font-size: 0.73rem;
   line-height: 1.5;
 }
 
-.trace-connect-guide code {
+.trace-connection-panel code {
   overflow-wrap: anywhere;
-  font-size: 0.67rem;
-}
-
-.trace-connect-guide p {
-  margin: 0.65rem 0 0;
-  font-size: 0.7rem;
+  font-size: 0.69rem;
 }
 
 .trace-connect-guide__warning {
@@ -2165,6 +2201,10 @@ body {
 }
 
 @media (max-width: 960px) {
+  .trace-connection-panel {
+    grid-template-columns: 1fr;
+  }
+
   .trace-workspace {
     grid-template-columns: 1fr;
   }
@@ -2216,6 +2256,10 @@ body {
     flex: 1;
     padding-inline: 0.6rem;
     font-size: 0.75rem;
+  }
+
+  .trace-connection-panel {
+    padding: 1rem;
   }
 
   .trace-overview {
